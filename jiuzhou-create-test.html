@@ -4791,34 +4791,48 @@ const home=shell.querySelector('.night'),wrap=home.querySelector('.hand'),disc=h
   const nearest=a=>((Math.round((a-turn)/72)%5)+5)%5;
   const delta=a=>a-360*Math.round(a/360);
   const flat=()=>{disc.style.transform='';home.querySelector('.needle').style.opacity=0;choose(-1)};
-  function pointer(e){
-    if(isTransitioning)return;
-    const {x,y,a,d}=measure(e);
-    if(drag&&drag.id===e.pointerId){
-      if(!skip&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)return;
-      skip=true;dest=turn+=delta(a-drag.a);drag.a=a;render(turn);choose(nearest(0));return;
+  function tilt({x,y,a,d}){
+    if(!reduced.matches){
+      const scale=32*Math.min(1,.5/Math.max(.001,d));
+      disc.style.transform='rotateX('+(-y*scale)+'deg) rotateY('+x*scale+'deg)';
     }
-    if(e.pointerType==='touch')return;
-    inside=d<.52;
-    if(!inside){flat();wake();return}
-    if(!reduced.matches)disc.style.transform='rotateX('+(-y*32)+'deg) rotateY('+x*32+'deg)';
-    const needle=home.querySelector('.needle');needle.style.opacity=d>.18?1:0;
+    const needle=home.querySelector('.needle');
+    needle.style.opacity=d>.18?1:0;
     needle.style.transform='rotate('+a+'deg)';
     choose(d>.18?nearest(a):-1);
   }
-  wrap.onpointermove=pointer;
+  wrap.onpointermove=e=>{
+    if(isTransitioning||!e.isPrimary)return;
+    const point=measure(e);
+    if(drag){
+      if(drag.id!==e.pointerId)return;
+      if(skip||Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=7){
+        skip=true;
+        if(drag.rotate&&point.d>.14&&drag.a!==null){
+          dest=turn+=delta(point.a-drag.a);render(turn);
+        }
+        drag.a=point.d>.14?point.a:null;
+      }
+      tilt(point);return;
+    }
+    if(e.pointerType==='touch')return;
+    inside=point.d<.52;
+    if(inside)tilt(point);else{flat();wake()}
+  };
   wrap.onpointerleave=()=>{inside=false;if(!drag&&!isTransitioning){flat();wake()}};
   wrap.onpointerdown=e=>{
     if(isTransitioning||!e.isPrimary||e.button!==0)return;
     skip=false;
-    const {a,d}=measure(e);if(d<.18||d>.51||e.target.closest('.heart'))return;
-    drag={a,id:e.pointerId,x:e.clientX,y:e.clientY,button:e.target.closest('button')||wrap};
-    drag.button.setPointerCapture(e.pointerId);dest=turn;flat();
+    const point=measure(e);
+    if(point.d>.52)return;
+    const button=e.target.closest('button')||wrap;
+    drag={a:point.a,id:e.pointerId,x:e.clientX,y:e.clientY,button,rotate:point.d>=.18&&!button.matches('.heart')};
+    button.setPointerCapture(e.pointerId);dest=turn;tilt(point);
   };
   wrap.onpointerup=wrap.onpointercancel=wrap.onlostpointercapture=e=>{
     if(!drag||drag.id!==e.pointerId||e.type==='lostpointercapture'&&e.target!==drag.button)return;
-    drag=null;waitTo=performance.now()+2400;
-    if(skip){dest=72*Math.round(turn/72);setTimeout(()=>skip=false,240)}
+    const rotated=drag.rotate;drag=null;waitTo=performance.now()+2400;
+    if(skip){if(rotated)dest=72*Math.round(turn/72);setTimeout(()=>skip=false,240)}
     if(e.pointerType==='touch')inside=false;
     flat();wake();
   };
